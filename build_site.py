@@ -75,12 +75,74 @@ def convert_mermaid_diagram(mermaid_code):
     return '<pre class="diagram-box">' + html.escape("\n".join(out)) + "</pre>"
 
 
+def smart_title_case(s):
+    """Converts ALL-CAPS headings into clean Title Case, preserving Roman numerals I-IV and Latin."""
+    minor = {"a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "versus", "et"}
+    roman_suffixes = {"I", "II", "III", "IV", "V", "VI"}
+    words = s.split(" ")
+    out = []
+    for idx, w in enumerate(words):
+        # Preserve Roman numerals like I, II, III, IV (with optional colon/comma)
+        stripped = w.strip(":,;")
+        if stripped in roman_suffixes:
+            out.append(w)
+            continue
+        # Handle words with asterisks or quotes
+        def cap_word(token):
+            m = re.match(r"^([*\"'(\[]*)(.*?)([*\"'\).,;:!?]*)$", token)
+            if not m:
+                return token
+            pre, core, post = m.groups()
+            low = core.lower()
+            if idx > 0 and not out[-1].endswith(":") and low in minor:
+                return pre + low + post
+            if "-" in low:
+                parts = [p.capitalize() for p in low.split("-")]
+                return pre + "-".join(parts) + post
+            if "'" in low or "’" in low:
+                # Handle possessive or contractions like JEHOVAH'S -> Jehovah's
+                sep = "'" if "'" in low else "’"
+                parts = low.split(sep)
+                return pre + parts[0].capitalize() + sep + sep.join(parts[1:]) + post
+            return pre + low.capitalize() + post
+
+        out.append(cap_word(w))
+    return " ".join(out)
+
+
+def normalise_chapter_headings(md_text):
+    """Unifies Roman-numeral and ALL-CAPS chapter headings into 'Chapter N' Title Case."""
+    def repl_h(match):
+        hashes = match.group(1)
+        rom = match.group(2)
+        rest = match.group(3) or ""
+        num = roman_to_int(rom)
+        if rest:
+            # Strip leading ': ' and title-case if mostly uppercase
+            colon_part = rest
+            if colon_part.startswith(":"):
+                body = colon_part[1:].strip()
+                if body.isupper() or sum(1 for c in body if c.isupper()) > sum(1 for c in body if c.islower()):
+                    body = smart_title_case(body)
+                return f"{hashes} Chapter {num}: {body}"
+        return f"{hashes} Chapter {num}{rest}"
+
+    return re.sub(
+        r"^(#{1,2})\s+CHAPTER\s+([IVXLCDM]+)(:.*)?$",
+        repl_h,
+        md_text,
+        flags=re.MULTILINE,
+    )
+
+
 def preprocess_markdown(md_text):
-    """Cleans Mermaid blocks and local file:/// links before HTML conversion."""
+    """Cleans headings, Mermaid blocks, and local file:/// links before HTML conversion."""
+    text = normalise_chapter_headings(md_text)
+
     def repl_mermaid(match):
         return "\n\n" + convert_mermaid_diagram(match.group(1)) + "\n\n"
 
-    text = re.sub(r"```mermaid\s*\n(.*?)\n```", repl_mermaid, md_text, flags=re.DOTALL)
+    text = re.sub(r"```mermaid\s*\n(.*?)\n```", repl_mermaid, text, flags=re.DOTALL)
     # Replace local file:/// links with bold labels
     text = re.sub(r"\[([^\]]+)\]\(file:///[^\)]+\)", r"**\1**", text)
     return text
@@ -102,6 +164,7 @@ def roman_to_int(s):
 
 def extract_title(md_text, fallback):
     """Extracts a clean human-readable title from a chapter markdown file."""
+    md_text = normalise_chapter_headings(md_text)
     lines = [ln.strip() for ln in md_text.splitlines() if ln.strip()]
     h1s = [ln.lstrip("#").strip() for ln in lines if ln.startswith("# ") and not ln.startswith("##")]
     h2s = [ln.lstrip("#").strip() for ln in lines if ln.startswith("## ") and not ln.startswith("###")]
