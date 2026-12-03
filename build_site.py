@@ -166,26 +166,22 @@ def extract_title(md_text, fallback):
     """Extracts a clean human-readable title from a chapter markdown file."""
     md_text = normalise_chapter_headings(md_text)
     lines = [ln.strip() for ln in md_text.splitlines() if ln.strip()]
+
+    # Find '# Chapter N' and take the '## ' heading that immediately follows it
+    for idx, ln in enumerate(lines):
+        if ln.startswith("# ") and not ln.startswith("##"):
+            h = ln.lstrip("#").strip()
+            m = re.match(r"^Chapter\s+(\d+)$", h, re.IGNORECASE)
+            if m:
+                chap_num = m.group(1)
+                for nxt in lines[idx + 1:]:
+                    if nxt.startswith("## ") and not nxt.startswith("###"):
+                        sub = nxt.lstrip("#").strip().replace("*", "")
+                        return f"Chapter {chap_num}: {sub}"
+                return f"Chapter {chap_num}"
+
     h1s = [ln.lstrip("#").strip() for ln in lines if ln.startswith("# ") and not ln.startswith("##")]
     h2s = [ln.lstrip("#").strip() for ln in lines if ln.startswith("## ") and not ln.startswith("###")]
-
-    # Pattern like '# PART ONE: ...' followed by '# Chapter 1' or '# CHAPTER XXXV' and '## Title'
-    chap_num = None
-    for h in h1s:
-        m = re.match(r"^Chapter\s+(\d+)$", h, re.IGNORECASE)
-        if m:
-            chap_num = m.group(1)
-            break
-        m_rom = re.match(r"^Chapter\s+([IVXLCDM]+)$", h, re.IGNORECASE)
-        if m_rom:
-            chap_num = str(roman_to_int(m_rom.group(1)))
-            break
-
-    if chap_num and h2s:
-        # Pick first h2 that isn't a part subtitle
-        for h2 in h2s:
-            if not h2.lower().startswith(("the church militant", "a modern thomistic")):
-                return f"Chapter {chap_num}: {h2.replace('*', '')}"
 
     # Handle '# PROLEGOMENA' or '# EPILOGUE' paired with a secondary heading
     for h in h1s:
@@ -201,7 +197,12 @@ def extract_title(md_text, fallback):
 
     for h in h1s:
         if not h.upper().startswith(("PART ", "PARS ")):
-            return h.replace("*", "")
+            clean = h.replace("*", "")
+            m_cap = re.match(r"^Caput\s+([IVXLCDM]+):\s*(.*)$", clean, re.IGNORECASE)
+            if m_cap:
+                num = roman_to_int(m_cap.group(1))
+                return f"Chapter {num}: {m_cap.group(2)}"
+            return clean
 
     if h2s:
         return h2s[0].replace("*", "")
