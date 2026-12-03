@@ -86,25 +86,55 @@ def preprocess_markdown(md_text):
     return text
 
 
+def roman_to_int(s):
+    vals = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+    total = 0
+    prev = 0
+    for ch in reversed(s.upper()):
+        v = vals.get(ch, 0)
+        if v < prev:
+            total -= v
+        else:
+            total += v
+            prev = v
+    return total
+
+
 def extract_title(md_text, fallback):
     """Extracts a clean human-readable title from a chapter markdown file."""
     lines = [ln.strip() for ln in md_text.splitlines() if ln.strip()]
     h1s = [ln.lstrip("#").strip() for ln in lines if ln.startswith("# ") and not ln.startswith("##")]
     h2s = [ln.lstrip("#").strip() for ln in lines if ln.startswith("## ") and not ln.startswith("###")]
 
-    # Pattern like '# PART ONE: ...' followed by '# Chapter 1' and '## Title'
+    # Pattern like '# PART ONE: ...' followed by '# Chapter 1' or '# CHAPTER XXXV' and '## Title'
     chap_num = None
     for h in h1s:
         m = re.match(r"^Chapter\s+(\d+)$", h, re.IGNORECASE)
         if m:
             chap_num = m.group(1)
             break
+        m_rom = re.match(r"^Chapter\s+([IVXLCDM]+)$", h, re.IGNORECASE)
+        if m_rom:
+            chap_num = str(roman_to_int(m_rom.group(1)))
+            break
 
     if chap_num and h2s:
         # Pick first h2 that isn't a part subtitle
         for h2 in h2s:
             if not h2.lower().startswith(("the church militant", "a modern thomistic")):
-                return f"Chapter {chap_num}: {h2}"
+                return f"Chapter {chap_num}: {h2.replace('*', '')}"
+
+    # Handle '# PROLEGOMENA' or '# EPILOGUE' paired with a secondary heading
+    for h in h1s:
+        if h.upper() in ("PROLEGOMENA", "EPILOGUE"):
+            label = h.capitalize()
+            other_h1 = [x for x in h1s if x != h and not x.upper().startswith(("PART ", "PARS "))]
+            if other_h1:
+                return f"{label}: {other_h1[0].replace('*', '')}"
+            if h2s:
+                sub = re.sub(r"^[IVXLCDM]+\.\s*", "", h2s[0]).replace("*", "")
+                return f"{label}: {sub}"
+            return label
 
     for h in h1s:
         if not h.upper().startswith(("PART ", "PARS ")):
