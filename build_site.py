@@ -320,7 +320,7 @@ def render_topbar(root_rel, active_slug="", show_reader_controls=False):
 def render_footer():
     return """<footer class="site-footer">
   <div class="motto">Ad Maiorem Dei Gloriam</div>
-  <div>Summae Summorum &middot; Anthony Stratford &middot; Romae, Anno Domini MMXXVI</div>
+  <div>Summae Summorum &middot; By a Sinner &middot; Romae, Anno Domini MMXXVI</div>
 </footer>"""
 
 
@@ -565,7 +565,7 @@ def main():
   <div class="hero-inner">
     <div class="hero-monogram">+ I H S +</div>
     <h1>Summae Summorum</h1>
-    <p class="hero-subtitle">A Modern Thomistic Apologetic Trilogy by Anthony Stratford</p>
+    <p class="hero-subtitle">A Modern Thomistic Apologetic Trilogy by a Sinner</p>
     <p class="hero-desc">
       Modelled upon Saint Thomas Aquinas&rsquo;s <em>Summa contra Gentiles</em> and <em>Summa Theologiae</em>,
       these three companion treatises conduct an exhaustive, charitable, and intellectually rigorous
